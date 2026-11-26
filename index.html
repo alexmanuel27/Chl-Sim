@@ -111,12 +111,13 @@
     <h2>Sample fluorescence (≈ 680 nm)</h2>
     <canvas id="fluor3d" class="view3d" width="500" height="500" tabindex="0" aria-label="3D view of the fluorescence inside the cuvette; drag or use the arrow keys to rotate"></canvas>
     <div class="axislabels"><span>Top view, summed over height</span></div>
-    <canvas id="fluor" width="500" height="500" aria-label="Fluorescence per cell, top view summed over height, with row and column sums"></canvas>
+    <canvas id="fluor" width="500" height="500" aria-label="Fluorescence per cell, top view summed over height"></canvas>
     <div class="axislabels"><span>0 mm (entrance)</span><span>10 mm (exit)</span></div>
     <div class="readout">
       <div class="row"><span>Sum of all rows</span><span id="rowtotal">0</span></div>
       <div class="row"><span>Sum of all columns</span><span id="coltotal">0</span></div>
     </div>
+    <div class="axislabels"><span>100% = all light entering the window is absorbed and re-emitted</span></div>
   </section>
 
   <section class="panel chartpanel">
@@ -170,7 +171,7 @@
   const absorbed=new Float32Array(N); // energía absorbida por celda en el tick actual (fuente de fluorescencia)
   let fluor=new Float32Array(N);
   const fluorA=new Float32Array(N), fluorB=new Float32Array(N);
-  const cellVal=new Float32Array(PLANE), rowSumArr=new Float32Array(ROWS), colSumArr=new Float32Array(COLS);
+  const rowSumArr=new Float32Array(ROWS), colSumArr=new Float32Array(COLS);
   const UGML_PER_UM=0.8935; // clorofila a: 893.5 g/mol
   const state = { on:false, lambda:525, white:false, concUM:1.5/UGML_PER_UM, speedMult:1, frontCol:0,
     muR:0, muG:0, muB:0, wR:0, wG:0, wB:0, ledMM:40, winMM:12 };
@@ -218,11 +219,11 @@
 
   // shortcut: rendimiento cuántico, forma de banda, autoextinción y pérdidas por las caras son
   // aproximados, no un espectro de excitación/emisión digitalizado; sirven para la demostración visual.
+  const QY0=0.35, CQ=1000, GAIN=3, TAU=0.15; // CQ (µM): la autoextinción de clorofila en solución aparece hacia el rango mM; a µM es casi nula
+  const qyEff=()=>QY0/(1+state.concUM/CQ);
   function stepFluor(dt){
-    const qy0=0.35, cQ=1000; // cQ (µM): la autoextinción de clorofila en solución aparece hacia el rango mM; a µM es casi nula
-    const qyEff = qy0/(1+state.concUM/cQ);
-    const gain=3, decay=Math.exp(-dt/0.15), kappa=0.03; // kappa bajo: en 10x10 celdas uno alto diluye la señal por toda la cubeta
-    for(let i=0;i<N;i++) fluorA[i] = fluor[i]*decay + absorbed[i]*qyEff*gain;
+    const q=qyEff(), decay=Math.exp(-dt/TAU), kappa=0.03; // kappa bajo: en 10x10 celdas uno alto diluye la señal por toda la cubeta
+    for(let i=0;i<N;i++) fluorA[i] = fluor[i]*decay + absorbed[i]*q*GAIN;
     for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
       const i=z*PLANE+r*COLS+c, a=fluorA[i];
       const nb=(c>0?fluorA[i-1]:a)+(c<COLS-1?fluorA[i+1]:a)+(r>0?fluorA[i-COLS]:a)+(r<ROWS-1?fluorA[i+COLS]:a)
@@ -390,73 +391,42 @@
     });
   }
 
-  const fmt=v=>v.toFixed(v>=100?0:1); // sin decimales desde 100: si no, no cabe en la casilla
+  // 100% = fluorescencia estable si toda la luz que entra por la ventana se absorbiera:
+  // (luz que entra por paso) · rendimiento · ganancia / (1 − decaimiento por paso)
+  function maxFluorTotal(){
+    let inflow=0; for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) inflow+=geoP[z*PLANE+r*COLS];
+    inflow*=COLS*PHYS_DT*(state.wR+state.wG+state.wB)*(1-R_ENTRY);
+    return inflow*qyEff()*GAIN/(1-Math.exp(-PHYS_DT/TAU));
+  }
   function renderFluor(){
-    const w=fluorCanvas.width, h=fluorCanvas.height;
-    const MC=COLS+1, MR=ROWS+1; // +1: margen de sumas (columna derecha, fila inferior)
-    const cw=w/MC, ch=h/MR;
+    const w=fluorCanvas.width, h=fluorCanvas.height, cw=w/COLS, ch=h/ROWS;
     gctx.clearRect(0,0,w,h);
-    gctx.fillStyle=cssVar('--panel-2'); gctx.fillRect(0,0,COLS*cw,ROWS*ch);
+    gctx.fillStyle=cssVar('--panel-2'); gctx.fillRect(0,0,w,h);
+    gctx.fillStyle=`rgba(27,94,32,${Math.min(0.55,(state.concUM/4)*0.55)})`; gctx.fillRect(0,0,w,h);
 
-    const tintAlpha=Math.min(0.55, (state.concUM/4)*0.55);
-    gctx.fillStyle=`rgba(27,94,32,${tintAlpha})`;
-    gctx.fillRect(0,0,COLS*cw,ROWS*ch);
-
-    // valor de intensidad por casilla (0-100, escalado del campo simulado) y colorcito de fondo
+    // vista superior: cada casilla suma toda la altura; solo color (raíz: realza lo tenue para que se vea rojo, no negro)
     rowSumArr.fill(0); colSumArr.fill(0);
-    const boost=1.4;
-    for(let r=0;r<ROWS;r++){
-      for(let c=0;c<COLS;c++){
-        const i=r*COLS+c; let fv=0;
-        for(let z=0;z<LAYERS;z++) fv+=fluor[z*PLANE+i]; // vista superior: suma de toda la altura
-        const v=Math.round(Math.min(9999, fv*1000))/10; // 1 decimal: para ver valores pequeños que antes se redondeaban a 0
-        cellVal[i]=v; rowSumArr[r]+=v; colSumArr[c]+=v;
-        if(v>0.1){
-          const disp=Math.min(1, Math.sqrt(fv)*boost); // raíz: realza valores bajos para que se vean rojos, no negros
-          const rr=220*disp, gg=20*disp, bb=35*disp;
-          gctx.fillStyle=`rgb(${rr},${gg},${bb})`;
-          gctx.fillRect(c*cw, r*ch, cw, ch);
-        }
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      let fv=0; for(let z=0;z<LAYERS;z++) fv+=fluor[z*PLANE+r*COLS+c];
+      rowSumArr[r]+=fv; colSumArr[c]+=fv;
+      if(fv>0.001){
+        const disp=Math.min(1, Math.sqrt(fv/LAYERS)*2.5); // color por el promedio en altura: la suma satura la escala
+        gctx.fillStyle=`rgb(${220*disp},${20*disp},${35*disp})`; gctx.fillRect(c*cw, r*ch, cw, ch);
       }
     }
-
-    // fondo de los márgenes (sumas); la esquina queda neutra, sin un total único
-    gctx.fillStyle=cssVar('--panel');
-    gctx.fillRect(COLS*cw, 0, cw, ROWS*ch);
-    gctx.fillRect(0, ROWS*ch, COLS*cw, ch);
-    gctx.fillStyle=cssVar('--panel-2');
-    gctx.fillRect(COLS*cw, ROWS*ch, cw, ch);
-
-    // líneas de celda (zona de datos + márgenes)
     gctx.strokeStyle=cssVar('--border'); gctx.lineWidth=1;
-    for(let c=0;c<=MC;c++){ gctx.beginPath(); gctx.moveTo(c*cw,0); gctx.lineTo(c*cw,MR*ch); gctx.stroke(); }
-    for(let r=0;r<=MR;r++){ gctx.beginPath(); gctx.moveTo(0,r*ch); gctx.lineTo(MC*cw,r*ch); gctx.stroke(); }
-
-    // números: valor por casilla (blanco con contorno, legible sobre cualquier color)
-    const fontSize=Math.max(9, Math.min(cw,ch)*0.26);
-    gctx.textAlign='center'; gctx.textBaseline='middle';
-    gctx.font=`600 ${fontSize}px 'JetBrains Mono', monospace`;
-    gctx.lineWidth=Math.max(2, fontSize*0.22);
-    for(let r=0;r<ROWS;r++){
-      for(let c=0;c<COLS;c++){
-        const x=c*cw+cw/2, y=r*ch+ch/2, label=fmt(cellVal[r*COLS+c]);
-        gctx.strokeStyle='rgba(0,0,0,0.65)'; gctx.strokeText(label,x,y);
-        gctx.fillStyle='#fff'; gctx.fillText(label,x,y);
-      }
-    }
-    // números: sumas de fila (derecha) y de columna (abajo), con el color de texto del tema
-    gctx.fillStyle=cssVar('--fg');
-    for(let r=0;r<ROWS;r++){ gctx.fillText(fmt(rowSumArr[r]), COLS*cw+cw/2, r*ch+ch/2); }
-    for(let c=0;c<COLS;c++){ gctx.fillText(fmt(colSumArr[c]), c*cw+cw/2, ROWS*ch+ch/2); }
-
-    // dos totales por separado (no un único total): suma de las sumas de fila, y suma de las sumas de columna
-    let totalRows=0; for(let r=0;r<ROWS;r++) totalRows+=rowSumArr[r];
-    let totalCols=0; for(let c=0;c<COLS;c++) totalCols+=colSumArr[c];
-    document.getElementById('rowtotal').textContent=totalRows.toFixed(1);
-    document.getElementById('coltotal').textContent=totalCols.toFixed(1);
-
+    for(let c=1;c<COLS;c++){ gctx.beginPath(); gctx.moveTo(c*cw,0); gctx.lineTo(c*cw,h); gctx.stroke(); }
+    for(let r=1;r<ROWS;r++){ gctx.beginPath(); gctx.moveTo(0,r*ch); gctx.lineTo(w,r*ch); gctx.stroke(); }
     gctx.strokeStyle=cssVar('--glass'); gctx.lineWidth=Math.max(2, w*0.012);
-    gctx.strokeRect(gctx.lineWidth/2, gctx.lineWidth/2, MC*cw-gctx.lineWidth, MR*ch-gctx.lineWidth);
+    gctx.strokeRect(gctx.lineWidth/2, gctx.lineWidth/2, w-gctx.lineWidth, h-gctx.lineWidth);
+
+    // los dos totales por separado (suma de filas y suma de columnas), en % del máximo posible
+    const ref=maxFluorTotal(); let totalRows=0, totalCols=0;
+    for(let r=0;r<ROWS;r++) totalRows+=rowSumArr[r];
+    for(let c=0;c<COLS;c++) totalCols+=colSumArr[c];
+    const pct=v=>(ref>0 ? v/ref*100 : 0).toFixed(1)+' %';
+    document.getElementById('rowtotal').textContent=pct(totalRows);
+    document.getElementById('coltotal').textContent=pct(totalCols);
   }
 
   function renderProfile(){

@@ -1,6 +1,6 @@
 // Headless check of index.html. Run: node tests/check.js  (needs Playwright with Chromium)
 // Fails if the page logs errors or failed assertions, if the propagation speed changes the
-// physics, or if the row and column totals of the fluorescence matrix disagree.
+// physics, or if the row and column totals (% of the maximum) disagree or fall outside 0-100 %.
 const { chromium } = require('playwright');
 const path = require('path');
 
@@ -15,7 +15,7 @@ const path = require('path');
   const set = (id, v) => page.evaluate(([id, v]) => {
     const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input'));
   }, [id, String(v)]);
-  const totals = () => page.evaluate(() => ['rowtotal', 'coltotal'].map(id => +document.getElementById(id).textContent));
+  const totals = () => page.evaluate(() => ['rowtotal', 'coltotal'].map(id => parseFloat(document.getElementById(id).textContent)));
 
   await set('lambda', 430); await set('conc', 3); await page.click('#switch');
   await set('speed', 3); await page.waitForTimeout(3000); const fast = await totals();
@@ -26,7 +26,7 @@ const path = require('path');
   await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2 + 30, { steps: 5 }); await page.mouse.up();
 
   const problems = [...errors];
-  if (!(fast[0] > 0)) problems.push(`no fluorescence with the beam on (total ${fast[0]})`);
+  if (!(fast[0] > 0 && fast[0] <= 100)) problems.push(`total should be between 0 and 100 % of the maximum (got ${fast[0]})`);
   if (fast[0] !== fast[1]) problems.push(`row total ${fast[0]} != column total ${fast[1]}`);
   if (Math.abs(fast[0] - slow[0]) > 1) problems.push(`speed changed the result: ${fast[0]} at 3x vs ${slow[0]} at 0.3x`);
   await browser.close();
