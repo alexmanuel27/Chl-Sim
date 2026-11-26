@@ -3,23 +3,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-  /* layout: canvas de campo 2D (izq) + panel de controles y lectura (der), apilados en móvil */
+  /* layout: vista 3D del haz (izq) + panel de controles (der), apilados en móvil.
+     Fondo blanco siempre, también con el sistema en modo oscuro: un solo tema a propósito. */
   :root{
-    --bg:#0b0a10; --panel:#15131c; --panel-2:#1b1824; --border:#2b2735;
-    --fg:#f1eef7; --muted:#9b93ab; --accent:#b16cf0; --glass:#53506b;
-    --s90:#2A9D8F; --s180:#E76F51; /* sensores: mismos colores en los dos temas */
-    color-scheme: dark;
-  }
-  @media (prefers-color-scheme: light){
-    :root:not([data-theme="dark"]){
-      --bg:#f5f3fa; --panel:#ffffff; --panel-2:#f0ecf8; --border:#ddd6ea;
-      --fg:#1d1930; --muted:#6b6380; --accent:#8b3fd1; --glass:#b9b4cf;
-      color-scheme: light;
-    }
-  }
-  :root[data-theme="light"]{
-    --bg:#f5f3fa; --panel:#ffffff; --panel-2:#f0ecf8; --border:#ddd6ea;
+    --bg:#ffffff; --panel:#ffffff; --panel-2:#ffffff; --border:#e2dfe9;
     --fg:#1d1930; --muted:#6b6380; --accent:#8b3fd1; --glass:#b9b4cf;
+    --s90:#2A9D8F; --s180:#E76F51;
     color-scheme: light;
   }
   *{box-sizing:border-box}
