@@ -20,7 +20,7 @@
     padding-right:max(16px, env(safe-area-inset-right,0px));
     padding-block:24px;
   }
-  main{max-width:960px; margin:0 auto; display:flex; flex-direction:column; gap:20px}
+  main{max-width:1200px; margin:0 auto; display:flex; flex-direction:column; gap:20px}
   h1{font-family:'Space Grotesk',sans-serif; font-size:1.4rem; font-weight:700; margin:0; text-wrap:balance}
   .lede{color:var(--muted); font-size:0.92rem; max-width:65ch; margin:4px 0 0}
   .layout{display:grid; grid-template-columns:1fr 300px; gap:16px}
@@ -28,6 +28,10 @@
   .panel{background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; min-width:0}
   .stage{display:flex; flex-direction:column; gap:12px; align-items:center}
   .stage canvas{width:100%; max-width:480px; aspect-ratio:1/1; border-radius:8px; background:var(--panel-2)}
+  .views{display:grid; grid-template-columns:1fr 1fr; gap:12px; width:100%}
+  @media (max-width:560px){ .views{grid-template-columns:1fr} }
+  .views figure{margin:0; display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0}
+  .views figcaption{font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:0.9rem}
   .view3d{touch-action:none; cursor:grab}
   .view3d:active{cursor:grabbing}
   .view3d:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
@@ -70,8 +74,17 @@
 
   <div class="layout">
     <section class="panel stage">
-      <canvas id="field" class="view3d" width="500" height="500" tabindex="0" aria-label="3D view of the cuvette with the light beam; drag or use the arrow keys to rotate"></canvas>
-      <div class="axislabels"><span>Drag to rotate (or use the arrow keys)</span></div>
+      <div class="views">
+        <figure>
+          <figcaption>Light beam</figcaption>
+          <canvas id="field" class="view3d" width="500" height="500" tabindex="0" aria-label="3D view of the cuvette with the light beam; drag or use the arrow keys to rotate both views"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Fluorescence (≈ 680 nm)</figcaption>
+          <canvas id="fluor3d" class="view3d" width="500" height="500" tabindex="0" aria-label="3D view of the fluorescence inside the cuvette; drag or use the arrow keys to rotate both views"></canvas>
+        </figure>
+      </div>
+      <div class="axislabels"><span>Drag either view to rotate both (or use the arrow keys)</span></div>
       <div class="switchrow">
         <button id="switch" class="switch" role="switch" aria-pressed="false" aria-label="Turn the light beam on or off"></button>
         <span class="switchlabel" id="switchlabel">Off</span>
@@ -108,9 +121,7 @@
   </div>
 
   <section class="panel stage">
-    <h2>Sample fluorescence (≈ 680 nm)</h2>
-    <canvas id="fluor3d" class="view3d" width="500" height="500" tabindex="0" aria-label="3D view of the fluorescence inside the cuvette; drag or use the arrow keys to rotate"></canvas>
-    <div class="axislabels"><span>Top view, summed over height</span></div>
+    <h2>Fluorescence, top view summed over height (≈ 680 nm)</h2>
     <canvas id="fluor" width="500" height="500" aria-label="Fluorescence per cell, top view summed over height"></canvas>
     <div class="axislabels"><span>0 mm (entrance)</span><span>10 mm (exit)</span></div>
     <div class="readout">
