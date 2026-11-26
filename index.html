@@ -1,0 +1,591 @@
+<title>Spectrometry Cuvette</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* layout: canvas de campo 2D (izq) + panel de controles y lectura (der), apilados en móvil */
+  :root{
+    --bg:#0b0a10; --panel:#15131c; --panel-2:#1b1824; --border:#2b2735;
+    --fg:#f1eef7; --muted:#9b93ab; --accent:#b16cf0; --glass:#53506b;
+    --s90:#2A9D8F; --s180:#E76F51; /* sensores: mismos colores en los dos temas */
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light){
+    :root:not([data-theme="dark"]){
+      --bg:#f5f3fa; --panel:#ffffff; --panel-2:#f0ecf8; --border:#ddd6ea;
+      --fg:#1d1930; --muted:#6b6380; --accent:#8b3fd1; --glass:#b9b4cf;
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="light"]{
+    --bg:#f5f3fa; --panel:#ffffff; --panel-2:#f0ecf8; --border:#ddd6ea;
+    --fg:#1d1930; --muted:#6b6380; --accent:#8b3fd1; --glass:#b9b4cf;
+    color-scheme: light;
+  }
+  *{box-sizing:border-box}
+  @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:'Inter',system-ui,sans-serif;
+    padding-left:max(16px, env(safe-area-inset-left,0px));
+    padding-right:max(16px, env(safe-area-inset-right,0px));
+    padding-block:24px;
+  }
+  main{max-width:960px; margin:0 auto; display:flex; flex-direction:column; gap:20px}
+  h1{font-family:'Space Grotesk',sans-serif; font-size:1.4rem; font-weight:700; margin:0; text-wrap:balance}
+  .lede{color:var(--muted); font-size:0.92rem; max-width:65ch; margin:4px 0 0}
+  .layout{display:grid; grid-template-columns:1fr 300px; gap:16px}
+  @media (max-width:680px){ .layout{grid-template-columns:1fr} }
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; min-width:0}
+  .stage{display:flex; flex-direction:column; gap:12px; align-items:center}
+  .stage canvas{width:100%; max-width:480px; aspect-ratio:1/1; border-radius:8px; background:var(--panel-2)}
+  .view3d{touch-action:none; cursor:grab}
+  .view3d:active{cursor:grabbing}
+  .view3d:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .axislabels{display:flex; justify-content:space-between; width:100%; max-width:480px; font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:var(--muted)}
+  .switchrow{display:flex; align-items:center; gap:12px}
+  .switch{
+    appearance:none; width:64px; height:34px; border-radius:20px; border:1px solid var(--border);
+    background:var(--panel-2); position:relative; cursor:pointer; flex:none;
+  }
+  .switch::after{
+    content:""; position:absolute; top:3px; left:3px; width:26px; height:26px; border-radius:50%;
+    background:var(--muted); transition:transform .18s ease, background .18s ease;
+  }
+  .switch[aria-pressed="true"]{background:color-mix(in srgb, var(--accent) 35%, var(--panel-2))}
+  .switch[aria-pressed="true"]::after{ transform:translateX(30px); background:var(--accent) }
+  .switch:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .switchlabel{font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:0.95rem}
+  .field{display:flex; flex-direction:column; gap:6px; margin-bottom:16px}
+  .field:last-child{margin-bottom:0}
+  .field label{font-size:0.82rem; color:var(--muted); display:flex; justify-content:space-between}
+  .field label span:last-child{font-family:'JetBrains Mono',monospace; color:var(--fg); font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%; accent-color:var(--accent)}
+  input[type=range]:disabled{opacity:0.4}
+  .checkrow{display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--muted); margin-top:4px; cursor:pointer}
+  .checkrow input{accent-color:var(--accent); width:16px; height:16px; flex:none}
+  .readout{display:flex; flex-direction:column; gap:8px; font-family:'JetBrains Mono',monospace; font-size:0.86rem}
+  .readout .row{display:flex; justify-content:space-between; gap:12px}
+  .readout .row span:first-child{color:var(--muted)}
+  .readout .row span:last-child{font-variant-numeric:tabular-nums}
+  .note{font-size:0.78rem; color:var(--muted); margin-top:10px; line-height:1.5}
+  .chartpanel canvas{width:100%; height:120px}
+  .panel h2{font-family:'Space Grotesk',sans-serif; font-size:0.9rem; margin:0 0 8px; font-weight:600}
+</style>
+
+<main>
+  <header>
+    <h1>Light propagation in a spectrometry cuvette</h1>
+    <p class="lede">3D simulation of a standard 10×10&nbsp;mm cuvette with chlorophyll in solution. Turn the beam on to watch it travel and fluoresce; turn it off to watch the cuvette empty.</p>
+  </header>
+
+  <div class="layout">
+    <section class="panel stage">
+      <canvas id="field" class="view3d" width="500" height="500" tabindex="0" aria-label="3D view of the cuvette with the light beam; drag or use the arrow keys to rotate"></canvas>
+      <div class="axislabels"><span>Drag to rotate (or use the arrow keys)</span></div>
+      <div class="switchrow">
+        <button id="switch" class="switch" role="switch" aria-pressed="false" aria-label="Turn the light beam on or off"></button>
+        <span class="switchlabel" id="switchlabel">Off</span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="field">
+        <label for="speed"><span>Propagation speed</span><span id="speedval">1.0× (crosses in 1.0 s)</span></label>
+        <input type="range" id="speed" min="0.1" max="3" value="1" step="0.1">
+      </div>
+      <div class="field">
+        <label for="conc"><span>Chlorophyll a concentration</span><span id="concval">1.50 µg/mL</span></label>
+        <input type="range" id="conc" min="0" max="3" value="1.5" step="0.01">
+      </div>
+      <div class="field">
+        <label for="led"><span>LED → cuvette distance</span><span id="ledval">4.0 cm</span></label>
+        <input type="range" id="led" min="0.2" max="10" value="4" step="0.1">
+      </div>
+      <div class="field">
+        <label for="win"><span>Window diameter</span><span id="winval">12.0 mm</span></label>
+        <input type="range" id="win" min="1" max="15" value="12" step="0.5">
+      </div>
+      <div class="field">
+        <label for="lambda"><span>Wavelength (λ)</span><span id="lambdaval">525 nm</span></label>
+        <input type="range" id="lambda" min="400" max="700" value="525" step="1">
+        <label class="checkrow" for="white"><input type="checkbox" id="white"> White light (full visible spectrum)</label>
+      </div>
+      <div class="readout">
+        <div class="row"><span>Absorbance A(λ)</span><span id="aval">—</span></div>
+        <div class="row"><span>Transmittance %T(λ)</span><span id="tval">—</span></div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="panel stage">
+    <h2>Sample fluorescence (≈ 680 nm)</h2>
+    <canvas id="fluor3d" class="view3d" width="500" height="500" tabindex="0" aria-label="3D view of the fluorescence inside the cuvette; drag or use the arrow keys to rotate"></canvas>
+    <div class="axislabels"><span>Top view, summed over height</span></div>
+    <canvas id="fluor" width="500" height="500" aria-label="Fluorescence per cell, top view summed over height, with row and column sums"></canvas>
+    <div class="axislabels"><span>0 mm (entrance)</span><span>10 mm (exit)</span></div>
+    <div class="readout">
+      <div class="row"><span>Sum of all rows</span><span id="rowtotal">0</span></div>
+      <div class="row"><span>Sum of all columns</span><span id="coltotal">0</span></div>
+    </div>
+  </section>
+
+  <section class="panel chartpanel">
+    <h2>Relative intensity along the cuvette</h2>
+    <canvas id="profile" width="900" height="150" aria-label="Light intensity profile versus depth"></canvas>
+  </section>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---- modelo óptico: clorofila, dos bandas de absorción (Soret ~430nm, Qy ~663nm), trough en verde ----
+  function epsilon(lambda){
+    const dB=lambda-430, dR=lambda-663;
+    return 120000*Math.exp(-(dB*dB)/(2*18*18)) + 90000*Math.exp(-(dR*dR)/(2*14*14));
+  }
+  function wavelengthToRGB(nm){
+    let r=0,g=0,b=0;
+    if(nm>=380&&nm<440){r=-(nm-440)/(440-380); b=1;}
+    else if(nm>=440&&nm<490){g=(nm-440)/(490-440); b=1;}
+    else if(nm>=490&&nm<510){g=1; b=-(nm-510)/(510-490);}
+    else if(nm>=510&&nm<580){r=(nm-510)/(580-510); g=1;}
+    else if(nm>=580&&nm<645){r=1; g=-(nm-645)/(645-580);}
+    else if(nm>=645&&nm<=700){r=1;}
+    return [Math.round(r*255), Math.round(g*255), Math.round(b*255)];
+  }
+
+  const R_ENTRY=0.04; // reflexión de Fresnel en la ventana aire-vidrio-líquido de entrada (~4%, incidencia normal)
+  function kappaFor(lambda){ // dispersión tipo Rayleigh: ∝ 1/λ⁴ (el azul se dispersa más que el rojo)
+    return Math.min(0.2, 0.04*Math.pow(550/lambda,4));
+  }
+
+  // ---- auto-chequeo mínimo (consola) ----
+  (function selfCheck(){
+    console.assert(epsilon(430) > epsilon(550), "el azul (430nm) debe absorber más que el verde (550nm)");
+    console.assert(epsilon(663) > epsilon(550), "el rojo (663nm) debe absorber más que el verde (550nm)");
+    const [r,,b] = wavelengthToRGB(650);
+    console.assert(r===255, "650nm debe ser predominantemente rojo");
+    const decay=Math.exp(-0.1/0.15);
+    console.assert(decay>0 && decay<1, "el decaimiento de fluorescencia debe estar entre 0 y 1");
+    console.assert(kappaFor(450) > kappaFor(650), "el azul debe dispersarse más que el rojo (Rayleigh)");
+    console.assert(R_ENTRY>0 && R_ENTRY<1, "la reflexión de Fresnel debe ser una fracción entre 0 y 1");
+  })();
+
+  // ---- simulación 3D de la cubeta: 10x10x10 celdas de 1 mm; índice = capa*PLANE + fila*COLS + columna ----
+  // columna = profundidad desde el LED (x), fila = ancho (y, el sensor de 90° está tras la última fila), capa = altura (z)
+  const ROWS=10, COLS=10, LAYERS=12, PLANE=ROWS*COLS, N=PLANE*LAYERS, cmPerCol=1/COLS;
+  let curR=new Float32Array(N), curG=new Float32Array(N), curB=new Float32Array(N);
+  const tmpA=new Float32Array(N), tmpB=new Float32Array(N);
+  const absorbed=new Float32Array(N); // energía absorbida por celda en el tick actual (fuente de fluorescencia)
+  let fluor=new Float32Array(N);
+  const fluorA=new Float32Array(N), fluorB=new Float32Array(N);
+  const cellVal=new Float32Array(PLANE), rowSumArr=new Float32Array(ROWS), colSumArr=new Float32Array(COLS);
+  const UGML_PER_UM=0.8935; // clorofila a: 893.5 g/mol
+  const state = { on:false, lambda:525, white:false, concUM:1.5/UGML_PER_UM, speedMult:1, frontCol:0,
+    muR:0, muG:0, muB:0, wR:0, wG:0, wB:0, ledMM:40, winMM:12 };
+  function concMolar(){ return state.concUM/1e6; }
+
+  // LED puntual sin lente a ledMM de la cara de entrada (celdas de 1 mm). geoP: irradiancia del LED en cada celda
+  // (cos/r², el cono se abre); gr: su caída de una columna a la siguiente (pérdida geométrica, no absorción).
+  const geoP=new Float32Array(N), gr=new Float32Array(N);
+  function updateGeometry(){
+    const e=state.ledMM; let max=0;
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      const i=z*PLANE+r*COLS+c, x=e+c+0.5, y=r+0.5-ROWS/2, hz=z+0.5-LAYERS/2;
+      geoP[i]=x/Math.pow(x*x+y*y+hz*hz,1.5); max=Math.max(max,geoP[i]);
+    }
+    // la luz entra recta (LED lejano, rayos casi paralelos) por una ventana circular centrada en la cara de entrada;
+    // hole(du,dv) = fracción de la celda (du,dv: mm desde el centro de la cara) dentro del círculo
+    const R=state.winMM/2;
+    const hole=(du,dv)=>{ let n=0; for(let a=0;a<5;a++) for(let b=0;b<5;b++) n+=Math.hypot(du-0.4+a*0.2, dv-0.4+b*0.2)<=R; return n/25; };
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++)
+      geoP[z*PLANE+r*COLS+c]*=hole(r+0.5-ROWS/2, z+0.5-LAYERS/2)/max;
+    for(let i=0;i<N;i++) gr[i]= i%COLS ? (geoP[i-1]>0 ? geoP[i]/geoP[i-1] : 0) : 1;
+    console.assert(geoP.reduce((a,b)=>Math.max(a,b),0)<=1+1e-6 && gr.every(Number.isFinite), "geoP normalizado (≤1) y gr finito");
+  }
+  updateGeometry();
+
+  function stepChannel(cur, mu, sourceWeight, shift, atten, kappa){
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++){
+      const off=z*PLANE+r*COLS;
+      const inflow = (state.on ? geoP[off]*sourceWeight*(1-R_ENTRY) : 0);
+      let pre = (1-shift)*cur[off] + shift*inflow;
+      tmpA[off] = pre*atten; absorbed[off] += pre*(1-atten);
+      for(let c=1;c<COLS;c++){
+        pre = (1-shift)*cur[off+c] + shift*cur[off+c-1]*gr[off+c];
+        tmpA[off+c] = pre*atten; absorbed[off+c] += pre*(1-atten);
+      }
+    }
+    // dispersión lateral en las dos direcciones perpendiculares al haz (ancho y altura)
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      const i=z*PLANE+r*COLS+c, a=tmpA[i];
+      const yn=(r>0?tmpA[i-COLS]:a)+(r<ROWS-1?tmpA[i+COLS]:a), zn=(z>0?tmpA[i-PLANE]:a)+(z<LAYERS-1?tmpA[i+PLANE]:a);
+      tmpB[i] = a + kappa*(yn+zn-4*a);
+    }
+    cur.set(tmpB);
+  }
+
+  // shortcut: rendimiento cuántico, forma de banda, autoextinción y pérdidas por las caras son
+  // aproximados, no un espectro de excitación/emisión digitalizado; sirven para la demostración visual.
+  function stepFluor(dt){
+    const qy0=0.35, cQ=1000; // cQ (µM): la autoextinción de clorofila en solución aparece hacia el rango mM; a µM es casi nula
+    const qyEff = qy0/(1+state.concUM/cQ);
+    const gain=3, decay=Math.exp(-dt/0.15), kappa=0.03; // kappa bajo: en 10x10 celdas uno alto diluye la señal por toda la cubeta
+    for(let i=0;i<N;i++) fluorA[i] = fluor[i]*decay + absorbed[i]*qyEff*gain;
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      const i=z*PLANE+r*COLS+c, a=fluorA[i];
+      const nb=(c>0?fluorA[i-1]:a)+(c<COLS-1?fluorA[i+1]:a)+(r>0?fluorA[i-COLS]:a)+(r<ROWS-1?fluorA[i+COLS]:a)
+              +(z>0?fluorA[i-PLANE]:a)+(z<LAYERS-1?fluorA[i+PLANE]:a);
+      fluorB[i] = a + kappa*(nb-6*a);
+    }
+    fluor.set(fluorB);
+  }
+
+  // La física avanza SIEMPRE en pasos idénticos de PHYS_DT (tiempo simulado); la velocidad de
+  // propagación solo decide cuántos de esos pasos caben en cada cuadro. Así las pérdidas que se
+  // aplican "por paso" (difusión, reabsorción) no dependen de la velocidad elegida.
+  const PHYS_DT=0.015;
+  let simAccum=0;
+
+  function stepPhysics(dt){
+    simAccum=Math.min(simAccum + dt*state.speedMult, PHYS_DT*200);
+    const c=concMolar();
+    let muR,muG,muB,wR,wG,wB,kR,kG,kB;
+    if(state.white){
+      muR=epsilon(650)*c*Math.LN10; muG=epsilon(550)*c*Math.LN10; muB=epsilon(450)*c*Math.LN10;
+      wR=1; wG=1; wB=1;
+      kR=kappaFor(650); kG=kappaFor(550); kB=kappaFor(450);
+    } else {
+      const mu=epsilon(state.lambda)*c*Math.LN10, kappa=kappaFor(state.lambda);
+      muR=muG=muB=mu; kR=kG=kB=kappa;
+      const [r,g,b]=wavelengthToRGB(state.lambda);
+      wR=r/255; wG=g/255; wB=b/255;
+    }
+    state.muR=muR; state.muG=muG; state.muB=muB; state.wR=wR; state.wG=wG; state.wB=wB;
+
+    // "frente digital": solo para la representación del cuadro principal — una casilla, al ser
+    // alcanzada, muestra de una vez su valor final (sin transición suave). No afecta curR/curG/curB
+    // ni el cálculo real de absorción/fluorescencia, que siguen corriendo igual que antes.
+    const frontSpeed=COLS*state.speedMult;
+    state.frontCol = state.on
+      ? Math.min(COLS, state.frontCol + frontSpeed*dt)
+      : Math.max(0, state.frontCol - frontSpeed*dt);
+
+    const shift=COLS*PHYS_DT; // 0.15 columnas por paso, siempre igual
+    while(simAccum>=PHYS_DT){
+      simAccum-=PHYS_DT;
+      absorbed.fill(0);
+      stepChannel(curR, muR, wR, shift, Math.exp(-muR*shift*cmPerCol), kR);
+      stepChannel(curG, muG, wG, shift, Math.exp(-muG*shift*cmPerCol), kG);
+      stepChannel(curB, muB, wB, shift, Math.exp(-muB*shift*cmPerCol), kB);
+      stepFluor(PHYS_DT);
+    }
+  }
+
+
+  // ---- render ----
+  const fieldCanvas=document.getElementById('field');
+  const fctx=fieldCanvas.getContext('2d');
+  const profileCanvas=document.getElementById('profile');
+  const pctx=profileCanvas.getContext('2d');
+  const fluorCanvas=document.getElementById('fluor');
+  const gctx=fluorCanvas.getContext('2d');
+
+  function fitCanvas(canvas){
+    const rect=canvas.getBoundingClientRect();
+    const dpr=window.devicePixelRatio||1;
+    canvas.width=Math.max(1,Math.round(rect.width*dpr));
+    canvas.height=Math.max(1,Math.round(rect.height*dpr));
+  }
+
+  function cssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  // ---- vistas 3D (haz y fluorescencia): perspectiva hecha a mano; giran juntas arrastrando o con las flechas ----
+  // mundo en mm: X = profundidad (LED en -X), Y = altura (0 = centro de las ventanas), Z = ancho (sensor de 90° en +Z).
+  // Cubeta estándar: exterior 12.5×12.5×45 mm, interior 10×10, ventanas a 15 mm del fondo interior, líquido hasta 35 mm.
+  const CUV={wall:1.25, bottom:-15, rim:28.5, liquid:20};
+  const view={yaw:-0.65, pitch:0.35};
+  const glow=document.createElement('canvas'), gl=glow.getContext('2d');
+  const fluor3dCanvas=document.getElementById('fluor3d'), f3ctx=fluor3dCanvas.getContext('2d');
+  const FACES=[[0,1,3,2],[4,5,7,6],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]];
+  const EDGES=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  function project(X,Y,Z,w,h){
+    const cy=Math.cos(view.yaw), sy=Math.sin(view.yaw), cp=Math.cos(view.pitch), sp=Math.sin(view.pitch);
+    Y-=6;                                          // centra la cubeta (de -16 a 28.5 mm) en la vista
+    const x1=cy*X+sy*Z, z1=-sy*X+cy*Z;            // giro alrededor del eje vertical
+    const y2=cp*Y-sp*z1, z2=sp*Y+cp*z1;            // inclinación
+    const k=Math.min(w,h)*2.3/(150+z2);            // cámara a 150 mm: perspectiva suave, sin deformar
+    return [w/2+x1*k, h/2-y2*k, k];
+  }
+  function box(ctx,w,h,x0,x1,y0,y1,z0,z1,fill,stroke){
+    const P=[]; for(const X of [x0,x1]) for(const Y of [y0,y1]) for(const Z of [z0,z1]) P.push(project(X,Y,Z,w,h));
+    if(fill){ ctx.fillStyle=fill; for(const f of FACES){ ctx.beginPath(); f.forEach((v,j)=>j?ctx.lineTo(P[v][0],P[v][1]):ctx.moveTo(P[v][0],P[v][1])); ctx.closePath(); ctx.fill(); } }
+    if(stroke){ ctx.strokeStyle=stroke; for(const [a,b] of EDGES){ ctx.beginPath(); ctx.moveTo(P[a][0],P[a][1]); ctx.lineTo(P[b][0],P[b][1]); ctx.stroke(); } }
+  }
+  function renderScene(canvas, ctx, mode){
+    const w=canvas.width, h=canvas.height, o=5+CUV.wall;
+    ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle=cssVar('--panel-2'); ctx.fillRect(0,0,w,h);
+    ctx.lineWidth=Math.max(1, w*0.003);
+
+    // líquido con el tinte de la clorofila
+    box(ctx,w,h,-5,5,CUV.bottom,CUV.liquid,-5,5,`rgba(27,94,32,${0.05+Math.min(0.12,state.concUM*0.03)})`,null);
+
+    // brillo de la zona iluminada: se suma en un lienzo transparente aparte y luego se pone encima
+    // (sumado directo sobre un fondo claro se satura a blanco)
+    if(glow.width!==w||glow.height!==h){ glow.width=w; glow.height=h; }
+    gl.globalCompositeOperation='source-over'; gl.clearRect(0,0,w,h); gl.globalCompositeOperation='lighter';
+    const litCols=Math.floor(state.frontCol);
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      const i=z*PLANE+r*COLS+c, [sx,sy,k]=project(c+0.5-COLS/2, z+0.5-LAYERS/2, r+0.5-ROWS/2, w, h), s=k*0.95;
+      if(mode==='beam'){
+        if(c>=litCols) continue; // frente digital: cada columna alcanzada se ve de una vez en su valor de Beer-Lambert
+        const base=geoP[i]*(1-R_ENTRY), depthCm=(c+0.5)*cmPerCol;
+        const tR=base*state.wR*Math.exp(-state.muR*depthCm), tG=base*state.wG*Math.exp(-state.muG*depthCm), tB=base*state.wB*Math.exp(-state.muB*depthCm);
+        const m=Math.max(tR,tG,tB);
+        if(m>0.0008){ gl.fillStyle=`rgba(${tR/m*255|0},${tG/m*255|0},${tB/m*255|0},${Math.pow(Math.min(1,m),0.35)*0.12})`; gl.fillRect(sx-s/2,sy-s/2,s,s); }
+      } else {
+        const fd=Math.min(1, Math.sqrt(fluor[i])*1.4);
+        if(fd>0.02){ gl.fillStyle=`rgba(220,30,60,${fd*0.16})`; gl.fillRect(sx-s/2,sy-s/2,s,s); }
+      }
+    }
+    ctx.drawImage(glow,0,0);
+
+    // vidrio (exterior e interior) y superficie del líquido
+    box(ctx,w,h,-o,o,CUV.bottom-CUV.wall,CUV.rim,-o,o,null,cssVar('--glass'));
+    box(ctx,w,h,-5,5,CUV.bottom,CUV.rim,-5,5,null,cssVar('--border'));
+    box(ctx,w,h,-5,5,CUV.liquid,CUV.liquid,-5,5,null,cssVar('--glass'));
+
+    // ventanas circulares: entrada (cara del LED), salida a 180° y salida a 90° (recortadas por el ancho de la cara)
+    const Rw=state.winMM/2;
+    ctx.setLineDash([4,3]);
+    for(const [face,color] of [[(u,v)=>[-5,v,u],'--accent'], [(u,v)=>[5,v,u],'--s180'], [(u,v)=>[u,v,5],'--s90']]){
+      ctx.strokeStyle=cssVar(color); ctx.beginPath();
+      for(let t=0;t<=48;t++){
+        const a=t/48*2*Math.PI, [sx,sy]=project(...face(Math.max(-5,Math.min(5,Rw*Math.cos(a))), Rw*Math.sin(a)),w,h);
+        t?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // LED y sensores (posiciones de dibujo, no a escala; la distancia real va en la etiqueta)
+    const font=Math.max(11, w*0.026);
+    ctx.font=`600 ${font}px 'JetBrains Mono', monospace`; ctx.textAlign='center'; ctx.textBaseline='middle';
+    const [lr,lg,lb]=state.white?[255,255,255]:wavelengthToRGB(state.lambda);
+    for(const [X,Z,label,color] of [[-17,0,`LED ${(state.ledMM/10).toFixed(1)} cm`,`rgb(${lr},${lg},${lb})`],
+                                     [17,0,'180°',cssVar('--s180')],[0,17,'90°',cssVar('--s90')]]){
+      const [sx,sy,k]=project(X,0,Z,w,h);
+      ctx.fillStyle=color; ctx.beginPath(); ctx.arc(sx,sy,k*1.6,0,2*Math.PI); ctx.fill();
+      ctx.fillStyle=cssVar('--fg'); ctx.fillText(label, sx, sy-k*3.5);
+    }
+  }
+
+  for(const cv of [fieldCanvas, fluor3dCanvas]){
+    let drag=null;
+    cv.addEventListener('pointerdown', e=>{ drag={x:e.clientX,y:e.clientY}; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e=>{
+      if(!drag) return;
+      view.yaw+=(e.clientX-drag.x)*0.01; view.pitch=Math.max(-1.3,Math.min(1.3,view.pitch+(e.clientY-drag.y)*0.01));
+      drag={x:e.clientX,y:e.clientY};
+    });
+    cv.addEventListener('pointerup', ()=>{ drag=null; });
+    cv.addEventListener('keydown', e=>{
+      const s=0.1, k=e.key;
+      if(k==='ArrowLeft') view.yaw-=s; else if(k==='ArrowRight') view.yaw+=s;
+      else if(k==='ArrowUp') view.pitch=Math.min(1.3,view.pitch+s); else if(k==='ArrowDown') view.pitch=Math.max(-1.3,view.pitch-s);
+      else return;
+      e.preventDefault();
+    });
+  }
+
+  const fmt=v=>v.toFixed(v>=100?0:1); // sin decimales desde 100: si no, no cabe en la casilla
+  function renderFluor(){
+    const w=fluorCanvas.width, h=fluorCanvas.height;
+    const MC=COLS+1, MR=ROWS+1; // +1: margen de sumas (columna derecha, fila inferior)
+    const cw=w/MC, ch=h/MR;
+    gctx.clearRect(0,0,w,h);
+    gctx.fillStyle=cssVar('--panel-2'); gctx.fillRect(0,0,COLS*cw,ROWS*ch);
+
+    const tintAlpha=Math.min(0.55, (state.concUM/4)*0.55);
+    gctx.fillStyle=`rgba(27,94,32,${tintAlpha})`;
+    gctx.fillRect(0,0,COLS*cw,ROWS*ch);
+
+    // valor de intensidad por casilla (0-100, escalado del campo simulado) y colorcito de fondo
+    rowSumArr.fill(0); colSumArr.fill(0);
+    const boost=1.4;
+    for(let r=0;r<ROWS;r++){
+      for(let c=0;c<COLS;c++){
+        const i=r*COLS+c; let fv=0;
+        for(let z=0;z<LAYERS;z++) fv+=fluor[z*PLANE+i]; // vista superior: suma de toda la altura
+        const v=Math.round(Math.min(9999, fv*1000))/10; // 1 decimal: para ver valores pequeños que antes se redondeaban a 0
+        cellVal[i]=v; rowSumArr[r]+=v; colSumArr[c]+=v;
+        if(v>0.1){
+          const disp=Math.min(1, Math.sqrt(fv)*boost); // raíz: realza valores bajos para que se vean rojos, no negros
+          const rr=220*disp, gg=20*disp, bb=35*disp;
+          gctx.fillStyle=`rgb(${rr},${gg},${bb})`;
+          gctx.fillRect(c*cw, r*ch, cw, ch);
+        }
+      }
+    }
+
+    // fondo de los márgenes (sumas); la esquina queda neutra, sin un total único
+    gctx.fillStyle=cssVar('--panel');
+    gctx.fillRect(COLS*cw, 0, cw, ROWS*ch);
+    gctx.fillRect(0, ROWS*ch, COLS*cw, ch);
+    gctx.fillStyle=cssVar('--panel-2');
+    gctx.fillRect(COLS*cw, ROWS*ch, cw, ch);
+
+    // líneas de celda (zona de datos + márgenes)
+    gctx.strokeStyle=cssVar('--border'); gctx.lineWidth=1;
+    for(let c=0;c<=MC;c++){ gctx.beginPath(); gctx.moveTo(c*cw,0); gctx.lineTo(c*cw,MR*ch); gctx.stroke(); }
+    for(let r=0;r<=MR;r++){ gctx.beginPath(); gctx.moveTo(0,r*ch); gctx.lineTo(MC*cw,r*ch); gctx.stroke(); }
+
+    // números: valor por casilla (blanco con contorno, legible sobre cualquier color)
+    const fontSize=Math.max(9, Math.min(cw,ch)*0.26);
+    gctx.textAlign='center'; gctx.textBaseline='middle';
+    gctx.font=`600 ${fontSize}px 'JetBrains Mono', monospace`;
+    gctx.lineWidth=Math.max(2, fontSize*0.22);
+    for(let r=0;r<ROWS;r++){
+      for(let c=0;c<COLS;c++){
+        const x=c*cw+cw/2, y=r*ch+ch/2, label=fmt(cellVal[r*COLS+c]);
+        gctx.strokeStyle='rgba(0,0,0,0.65)'; gctx.strokeText(label,x,y);
+        gctx.fillStyle='#fff'; gctx.fillText(label,x,y);
+      }
+    }
+    // números: sumas de fila (derecha) y de columna (abajo), con el color de texto del tema
+    gctx.fillStyle=cssVar('--fg');
+    for(let r=0;r<ROWS;r++){ gctx.fillText(fmt(rowSumArr[r]), COLS*cw+cw/2, r*ch+ch/2); }
+    for(let c=0;c<COLS;c++){ gctx.fillText(fmt(colSumArr[c]), c*cw+cw/2, ROWS*ch+ch/2); }
+
+    // dos totales por separado (no un único total): suma de las sumas de fila, y suma de las sumas de columna
+    let totalRows=0; for(let r=0;r<ROWS;r++) totalRows+=rowSumArr[r];
+    let totalCols=0; for(let c=0;c<COLS;c++) totalCols+=colSumArr[c];
+    document.getElementById('rowtotal').textContent=totalRows.toFixed(1);
+    document.getElementById('coltotal').textContent=totalCols.toFixed(1);
+
+    gctx.strokeStyle=cssVar('--glass'); gctx.lineWidth=Math.max(2, w*0.012);
+    gctx.strokeRect(gctx.lineWidth/2, gctx.lineWidth/2, MC*cw-gctx.lineWidth, MR*ch-gctx.lineWidth);
+  }
+
+  function renderProfile(){
+    const w=profileCanvas.width, h=profileCanvas.height;
+    pctx.clearRect(0,0,w,h);
+    const padL=36, padR=12, padT=10, padB=22;
+    const plotW=w-padL-padR, plotH=h-padT-padB;
+
+    pctx.strokeStyle=cssVar('--border'); pctx.lineWidth=1;
+    for(let i=0;i<=5;i++){
+      const y=padT+plotH-(i/5)*plotH;
+      pctx.beginPath(); pctx.moveTo(padL,y); pctx.lineTo(w-padR,y); pctx.stroke();
+    }
+    pctx.fillStyle=cssVar('--muted'); pctx.font='11px JetBrains Mono, monospace'; pctx.textAlign='right';
+    pctx.fillText('1.0', padL-6, padT+4);
+    pctx.fillText('0.0', padL-6, padT+plotH+4);
+
+    pctx.textAlign='center';
+    for(let mm=0; mm<=10; mm+=2){
+      const x=padL+(mm/10)*plotW;
+      pctx.fillText(mm+' mm', x, h-6);
+    }
+
+    const barW=plotW/COLS, gap=2, litCols=Math.floor(state.frontCol);
+    for(let c=0;c<COLS;c++){
+      let rr=0,gg=0,bb=0,lum=0;
+      if(c<litCols){
+        const depthCm=(c+0.5)*cmPerCol, mid=(ROWS-1)/2;
+        const base=geoP[(LAYERS/2)*PLANE+Math.round(mid)*COLS+c]*(1-R_ENTRY); // eje del haz: fila y capa centrales
+        let avR=base*state.wR*Math.exp(-state.muR*depthCm);
+        let avG=base*state.wG*Math.exp(-state.muG*depthCm);
+        let avB=base*state.wB*Math.exp(-state.muB*depthCm);
+        rr=Math.min(255,avR*255); gg=Math.min(255,avG*255); bb=Math.min(255,avB*255);
+        lum=Math.max(rr,gg,bb)/255; // intensidad, no brillo percibido (el azul se ve oscuro)
+      }
+      const x=padL+c*barW, bh=lum*plotH;
+      pctx.fillStyle = lum>0.01 ? `rgb(${rr},${gg},${bb})` : cssVar('--border');
+      pctx.fillRect(x+gap/2, padT+plotH-bh, Math.max(0,barW-gap), Math.max(1,bh));
+    }
+  }
+
+  // ---- controles ----
+  const switchBtn=document.getElementById('switch');
+  const switchLabel=document.getElementById('switchlabel');
+  switchBtn.addEventListener('click', ()=>{
+    state.on=!state.on;
+    switchBtn.setAttribute('aria-pressed', String(state.on));
+    switchLabel.textContent = state.on ? 'On' : 'Off';
+  });
+
+  function updateReadout(){
+    const A=epsilon(state.lambda)*concMolar();
+    const T=Math.pow(10,-A)*100;
+    document.getElementById('aval').textContent=A.toFixed(3);
+    document.getElementById('tval').textContent=(T>=0.01? T.toFixed(2) : '<0.01')+' %';
+  }
+
+  const speedInput=document.getElementById('speed');
+  const speedVal=document.getElementById('speedval');
+  speedInput.addEventListener('input', ()=>{
+    state.speedMult=Number(speedInput.value);
+    speedVal.textContent=state.speedMult.toFixed(1)+'× (crosses in '+(1/state.speedMult).toFixed(1)+' s)';
+  });
+
+  const concInput=document.getElementById('conc');
+  const concVal=document.getElementById('concval');
+  concInput.addEventListener('input', ()=>{
+    state.concUM=Number(concInput.value)/UGML_PER_UM;
+    concVal.textContent=Number(concInput.value).toFixed(2)+' µg/mL';
+    updateReadout();
+  });
+
+  for(const [id,key] of [['led','ledMM']]){
+    const input=document.getElementById(id), out=document.getElementById(id+'val');
+    input.addEventListener('input', ()=>{
+      state[key]=Number(input.value)*10; // el deslizador va en cm; la grilla trabaja en mm
+      out.textContent=Number(input.value).toFixed(1)+' cm';
+      updateGeometry();
+    });
+  }
+  const winInput=document.getElementById('win'), winVal=document.getElementById('winval');
+  winInput.addEventListener('input', ()=>{
+    state.winMM=Number(winInput.value);
+    winVal.textContent=state.winMM.toFixed(1)+' mm';
+    updateGeometry();
+  });
+
+  const lambdaInput=document.getElementById('lambda');
+  const lambdaVal=document.getElementById('lambdaval');
+  lambdaInput.addEventListener('input', ()=>{
+    state.lambda=Number(lambdaInput.value);
+    lambdaVal.textContent=state.lambda+' nm';
+    updateReadout();
+  });
+
+  const whiteInput=document.getElementById('white');
+  whiteInput.addEventListener('change', ()=>{
+    state.white=whiteInput.checked;
+    lambdaInput.disabled=state.white;
+  });
+
+  window.addEventListener('resize', ()=>{ fitCanvas(fieldCanvas); fitCanvas(profileCanvas); fitCanvas(fluorCanvas); fitCanvas(fluor3dCanvas); });
+  fitCanvas(fieldCanvas); fitCanvas(profileCanvas); fitCanvas(fluorCanvas); fitCanvas(fluor3dCanvas);
+  lambdaVal.textContent=state.lambda+' nm';
+  updateReadout();
+
+  let lastT=null;
+  function loop(t){
+    if(lastT===null) lastT=t;
+    let dt=(t-lastT)/1000; lastT=t;
+    if(dt>1/20) dt=1/20;
+    stepPhysics(dt);
+    renderScene(fieldCanvas,fctx,'beam');
+    renderScene(fluor3dCanvas,f3ctx,'fluor');
+    renderFluor();
+    renderProfile();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
