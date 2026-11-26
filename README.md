@@ -11,9 +11,10 @@ Everything is in `index.html` (plain JavaScript, no dependencies): open it in a 
   the entrance window and Rayleigh-like lateral scattering (∝ 1/λ⁴). White light is treated as three
   RGB channels.
 - Fluorescence at ≈ 680 nm generated where light is absorbed, spreading and decaying in 3D.
-- Two rotatable 3D views (beam and fluorescence), a top-view fluorescence map (colour only, summed
-  over height), the total of all rows and of all columns as % of the maximum (100 % = all light
-  entering the window is absorbed and re-emitted), and the relative intensity along the beam.
+- Two rotatable 3D views (beam and fluorescence) and a top-view fluorescence map (colour only, summed
+  over height), each with an I min / I max colour scale. The map shows the subtotal of every row and
+  column and the total of all rows and of all columns, all as % of the maximum (100 % = all light
+  entering the window is absorbed and re-emitted).
 
 The propagation speed slider only changes how fast the animation plays: the physics always runs in
 identical fixed steps. Fluorescence units are relative, not calibrated to a sensor.

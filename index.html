@@ -64,7 +64,15 @@
   .readout .row span:first-child{color:var(--muted)}
   .readout .row span:last-child{font-variant-numeric:tabular-nums}
   .note{font-size:0.78rem; color:var(--muted); margin-top:10px; line-height:1.5}
-  .chartpanel canvas{width:100%; height:120px}
+  .matrix{display:grid; grid-template-columns:minmax(0,480px) 3.2em; gap:4px 6px; width:100%; max-width:calc(480px + 3.2em + 6px)}
+  .matrix > :not(.subs){grid-column:1}
+  .subs{display:flex; font-family:'JetBrains Mono',monospace; font-size:0.68rem; font-variant-numeric:tabular-nums; color:var(--fg)}
+  .subs span{flex:1; display:flex; align-items:center; justify-content:center; min-width:0}
+  .matrix canvas{grid-row:1}
+  #rowsubs{flex-direction:column; grid-column:2; grid-row:1}
+  #colsubs{grid-column:1; grid-row:2}
+  #subunit{grid-column:2; grid-row:2; color:var(--muted)}
+  #rowsubs span{justify-content:flex-start}
   .panel h2{font-family:'Space Grotesk',sans-serif; font-size:0.9rem; margin:0 0 8px; font-weight:600}
 </style>
 
@@ -126,19 +134,18 @@
 
   <section class="panel stage">
     <h2>Fluorescence, top view summed over height (≈ 680 nm)</h2>
-    <canvas id="fluor" width="500" height="500" aria-label="Fluorescence per cell, top view summed over height"></canvas>
-    <div class="axislabels"><span>0 mm (entrance)</span><span>10 mm (exit)</span></div>
-    <div class="scale" aria-hidden="true"><span>I min</span><i style="background:linear-gradient(to right, #000, rgb(220,20,35))"></i><span>I max</span></div>
+    <div class="matrix">
+      <canvas id="fluor" width="500" height="500" aria-label="Fluorescence per cell, top view summed over height"></canvas>
+      <div class="subs" id="rowsubs" aria-label="Subtotal of each row, % of the maximum"></div>
+      <div class="subs" id="colsubs" aria-label="Subtotal of each column, % of the maximum"></div>
+      <div class="subs" id="subunit" aria-hidden="true"><span>%</span></div>
+      <div class="axislabels"><span>0 mm (entrance)</span><span>10 mm (exit)</span></div>
+      <div class="scale" aria-hidden="true"><span>I min</span><i style="background:linear-gradient(to right, #000, rgb(220,20,35))"></i><span>I max</span></div>
+    </div>
     <div class="readout">
       <div class="row"><span>Sum of all rows</span><span id="rowtotal">0</span></div>
       <div class="row"><span>Sum of all columns</span><span id="coltotal">0</span></div>
     </div>
-    <div class="axislabels"><span>100% = all light entering the window is absorbed and re-emitted</span></div>
-  </section>
-
-  <section class="panel chartpanel">
-    <h2>Relative intensity along the cuvette</h2>
-    <canvas id="profile" width="900" height="150" aria-label="Light intensity profile versus depth"></canvas>
   </section>
 </main>
 
@@ -294,8 +301,8 @@
   // ---- render ----
   const fieldCanvas=document.getElementById('field');
   const fctx=fieldCanvas.getContext('2d');
-  const profileCanvas=document.getElementById('profile');
-  const pctx=profileCanvas.getContext('2d');
+  const mkSubs=(id,n)=>Array.from({length:n},()=>document.getElementById(id).appendChild(document.createElement('span')));
+  const rowSubEls=mkSubs('rowsubs',ROWS), colSubEls=mkSubs('colsubs',COLS);
   const fluorCanvas=document.getElementById('fluor');
   const gctx=fluorCanvas.getContext('2d');
 
@@ -446,47 +453,11 @@
     for(let r=0;r<ROWS;r++) totalRows+=rowSumArr[r];
     for(let c=0;c<COLS;c++) totalCols+=colSumArr[c];
     const pct=v=>(ref>0 ? v/ref*100 : 0).toFixed(1)+' %';
+    // subtotales de cada fila y columna en la misma unidad (suman el total de abajo, salvo redondeo)
+    for(let r=0;r<ROWS;r++) rowSubEls[r].textContent=pct(rowSumArr[r]).slice(0,-2);
+    for(let c=0;c<COLS;c++) colSubEls[c].textContent=pct(colSumArr[c]).slice(0,-2);
     document.getElementById('rowtotal').textContent=pct(totalRows);
     document.getElementById('coltotal').textContent=pct(totalCols);
-  }
-
-  function renderProfile(){
-    const w=profileCanvas.width, h=profileCanvas.height;
-    pctx.clearRect(0,0,w,h);
-    const padL=36, padR=12, padT=10, padB=22;
-    const plotW=w-padL-padR, plotH=h-padT-padB;
-
-    pctx.strokeStyle=cssVar('--border'); pctx.lineWidth=1;
-    for(let i=0;i<=5;i++){
-      const y=padT+plotH-(i/5)*plotH;
-      pctx.beginPath(); pctx.moveTo(padL,y); pctx.lineTo(w-padR,y); pctx.stroke();
-    }
-    pctx.fillStyle=cssVar('--muted'); pctx.font='11px JetBrains Mono, monospace'; pctx.textAlign='right';
-    pctx.fillText('1.0', padL-6, padT+4);
-    pctx.fillText('0.0', padL-6, padT+plotH+4);
-
-    pctx.textAlign='center';
-    for(let mm=0; mm<=10; mm+=2){
-      const x=padL+(mm/10)*plotW;
-      pctx.fillText(mm+' mm', x, h-6);
-    }
-
-    const barW=plotW/COLS, gap=2, litCols=Math.floor(state.frontCol);
-    for(let c=0;c<COLS;c++){
-      let rr=0,gg=0,bb=0,lum=0;
-      if(c<litCols){
-        const depthCm=(c+0.5)*cmPerCol, mid=(ROWS-1)/2;
-        const base=geoP[(LAYERS/2)*PLANE+Math.round(mid)*COLS+c]*(1-R_ENTRY); // eje del haz: fila y capa centrales
-        let avR=base*state.wR*Math.exp(-state.muR*depthCm);
-        let avG=base*state.wG*Math.exp(-state.muG*depthCm);
-        let avB=base*state.wB*Math.exp(-state.muB*depthCm);
-        rr=Math.min(255,avR*255); gg=Math.min(255,avG*255); bb=Math.min(255,avB*255);
-        lum=Math.max(rr,gg,bb)/255; // intensidad, no brillo percibido (el azul se ve oscuro)
-      }
-      const x=padL+c*barW, bh=lum*plotH;
-      pctx.fillStyle = lum>0.01 ? `rgb(${rr},${gg},${bb})` : cssVar('--border');
-      pctx.fillRect(x+gap/2, padT+plotH-bh, Math.max(0,barW-gap), Math.max(1,bh));
-    }
   }
 
   // ---- controles ----
@@ -549,8 +520,8 @@
     lambdaInput.disabled=state.white;
   });
 
-  window.addEventListener('resize', ()=>{ fitCanvas(fieldCanvas); fitCanvas(profileCanvas); fitCanvas(fluorCanvas); fitCanvas(fluor3dCanvas); });
-  fitCanvas(fieldCanvas); fitCanvas(profileCanvas); fitCanvas(fluorCanvas); fitCanvas(fluor3dCanvas);
+  window.addEventListener('resize', ()=>{ fitCanvas(fieldCanvas); fitCanvas(fluorCanvas); fitCanvas(fluor3dCanvas); });
+  fitCanvas(fieldCanvas); fitCanvas(fluorCanvas); fitCanvas(fluor3dCanvas);
   lambdaVal.textContent=state.lambda+' nm';
   updateReadout();
 
@@ -563,7 +534,6 @@
     renderScene(fieldCanvas,fctx,'beam');
     renderScene(fluor3dCanvas,f3ctx,'fluor');
     renderFluor();
-    renderProfile();
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
