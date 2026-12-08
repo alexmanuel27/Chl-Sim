@@ -34,6 +34,23 @@
   .views figcaption{font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:0.9rem}
 .scale{display:flex; align-items:center; gap:8px; width:100%; max-width:480px; font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:var(--muted)}
   .scale i{flex:1; height:10px; border-radius:3px; border:1px solid var(--border)}
+  .trio{display:grid; grid-template-columns:minmax(220px,1fr) minmax(0,546px) minmax(220px,1fr); gap:20px; width:100%; align-items:start}
+  .trio .mid{display:flex; flex-direction:column; align-items:center; gap:12px; min-width:0}
+  @media (max-width:1040px){ .trio{grid-template-columns:1fr} .trio .mid{order:1} .trio .sens{order:2} .trio .phen{order:3} }
+  .box{border:1px solid var(--border); border-radius:10px; padding:12px 14px; font-size:0.82rem; min-width:0}
+  .box h3{font-family:'Space Grotesk',sans-serif; font-size:0.88rem; margin:0 0 10px; font-weight:600}
+  .box h3 small{display:block; font-weight:400; color:var(--muted); font-size:0.74rem; margin-top:2px}
+  .phen fieldset{border:0; padding:0; margin:0 0 8px}
+  .phen legend{font-size:0.7rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; padding:0; margin-bottom:2px}
+  .phen label{display:flex; gap:8px; align-items:flex-start; padding:3px 0; cursor:pointer; line-height:1.3}
+  .phen input{accent-color:var(--accent); width:16px; height:16px; flex:none; margin-top:1px}
+  .phen small{display:block; color:var(--muted); font-size:0.72rem}
+  .phen button{font:inherit; font-size:0.78rem; color:var(--accent); background:none; border:0; padding:4px 0; cursor:pointer; text-decoration:underline}
+  .sensor{border-left:4px solid var(--c); background:#faf9fc; border-radius:4px; padding:8px 12px; margin-bottom:10px}
+  .sensor .sname{font-weight:600; color:var(--c)}
+  .sensor .big{font-family:'JetBrains Mono',monospace; font-size:1.7rem; font-variant-numeric:tabular-nums; line-height:1.2}
+  .parts{font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:var(--muted); font-variant-numeric:tabular-nums}
+  .sens .note{margin:10px 0 0}
   .view3d{touch-action:none; cursor:grab}
   .view3d:active{cursor:grabbing}
   .view3d:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
@@ -134,17 +151,56 @@
 
   <section class="panel stage">
     <h2>Fluorescence, top view summed over height (≈ 680 nm)</h2>
-    <div class="matrix">
-      <canvas id="fluor" width="500" height="500" aria-label="Fluorescence per cell, top view summed over height"></canvas>
-      <div class="subs" id="rowsubs" aria-label="Subtotal of each row, % of the maximum"></div>
-      <div class="subs" id="colsubs" aria-label="Subtotal of each column, % of the maximum"></div>
-      <div class="subs" id="subunit" aria-hidden="true"><span>%</span></div>
-      <div class="axislabels"><span>0 mm (entrance)</span><span>10 mm (exit)</span></div>
-      <div class="scale" aria-hidden="true"><span>I min</span><i style="background:linear-gradient(to right, #000, rgb(220,20,35))"></i><span>I max</span></div>
-    </div>
-    <div class="readout">
-      <div class="row"><span>Sum of all rows</span><span id="rowtotal">0</span></div>
-      <div class="row"><span>Sum of all columns</span><span id="coltotal">0</span></div>
+    <div class="trio">
+      <div class="box phen">
+        <h3>Phenomena <small>untick to switch off</small></h3>
+        <fieldset><legend>Excitation light</legend>
+          <label><input type="checkbox" data-ph="absorb" checked><span>Absorption by chlorophyll<small>Beer–Lambert, Soret and Qy bands</small></span></label>
+          <label><input type="checkbox" data-ph="fresnel" checked><span>Fresnel reflection<small>4 % lost at the entrance window</small></span></label>
+          <label><input type="checkbox" data-ph="spread" checked><span>LED spreading<small>point source, cos θ / r²</small></span></label>
+          <label><input type="checkbox" data-ph="window" checked><span>Circular window<small>Ø from the slider, entrance and sensors</small></span></label>
+          <label><input type="checkbox" data-ph="scatter" checked><span>Rayleigh scattering<small>sideways, ∝ 1/λ⁴</small></span></label>
+        </fieldset>
+        <fieldset><legend>Fluorescence</legend>
+          <label><input type="checkbox" data-ph="qy" checked><span>Quantum yield<small>Φ = 0.35 with self-quenching</small></span></label>
+          <label><input type="checkbox" data-ph="emspread" checked><span>Emission spreading<small>between neighbouring cells</small></span></label>
+        </fieldset>
+        <fieldset><legend>Sensors</legend>
+          <label><input type="checkbox" data-ph="collect" checked><span>Collection geometry<small>distance, window and 1/r² to the chip</small></span></label>
+          <label><input type="checkbox" data-ph="reabs" checked><span>Re-absorption of 680 nm<small>on the way out to the sensor</small></span></label>
+          <label><input type="checkbox" data-ph="leak" checked><span>LED leak into 180°<small>blue light through the filters</small></span></label>
+        </fieldset>
+        <button type="button" id="phreset">Tick all</button>
+      </div>
+      <div class="mid">
+        <div class="matrix">
+          <canvas id="fluor" width="500" height="500" aria-label="Fluorescence per cell, top view summed over height"></canvas>
+          <div class="subs" id="rowsubs" aria-label="Subtotal of each row, % of the maximum"></div>
+          <div class="subs" id="colsubs" aria-label="Subtotal of each column, % of the maximum"></div>
+          <div class="subs" id="subunit" aria-hidden="true"><span>%</span></div>
+          <div class="axislabels"><span>0 mm (entrance)</span><span>10 mm (exit)</span></div>
+          <div class="scale" aria-hidden="true"><span>I min</span><i style="background:linear-gradient(to right, #000, rgb(220,20,35))"></i><span>I max</span></div>
+        </div>
+        <div class="readout">
+          <div class="row"><span>Sum of all rows</span><span id="rowtotal">0</span></div>
+          <div class="row"><span>Sum of all columns</span><span id="coltotal">0</span></div>
+        </div>
+      </div>
+      <div class="box sens">
+        <h3>What each sensor reads <small>680 nm channel</small></h3>
+        <div class="sensor" style="--c:var(--s90)">
+          <div class="sname">90°</div>
+          <div class="big"><span id="s90">0.0</span> <small class="parts">a.u.</small></div>
+          <div class="parts">fluorescence <span id="s90f">0.0</span></div>
+        </div>
+        <div class="sensor" style="--c:var(--s180)">
+          <div class="sname">180°</div>
+          <div class="big"><span id="s180">0.0</span> <small class="parts">a.u.</small></div>
+          <div class="parts">fluorescence <span id="s180f">0.0</span> + LED leak <span id="s180l">0.0</span></div>
+        </div>
+        <div class="parts">180° / 90° = <span id="sratio">—</span></div>
+        <p class="note">One gain constant, set so the 90° sensor reads ≈ 130 a.u. at the default settings. The LED leak is 53.4 a.u. with no chlorophyll (measured blank).</p>
+      </div>
     </div>
   </section>
 </main>
@@ -169,8 +225,11 @@
     return [Math.round(r*255), Math.round(g*255), Math.round(b*255)];
   }
 
+  // cada fenómeno se puede apagar desde el cuadro "Phenomena"
+  const ph = { absorb:true, fresnel:true, spread:true, window:true, scatter:true, qy:true, emspread:true, collect:true, reabs:true, leak:true };
   const R_ENTRY=0.04; // reflexión de Fresnel en la ventana aire-vidrio-líquido de entrada (~4%, incidencia normal)
   function kappaFor(lambda){ // dispersión tipo Rayleigh: ∝ 1/λ⁴ (el azul se dispersa más que el rojo)
+    if(!ph.scatter) return 0;
     return Math.min(0.2, 0.04*Math.pow(550/lambda,4));
   }
 
@@ -199,23 +258,47 @@
   const state = { on:false, lambda:430, white:false, concUM:3/UGML_PER_UM, speedMult:1, frontCol:0,
     muR:0, muG:0, muB:0, wR:0, wG:0, wB:0, ledMM:40, winMM:12 };
   function concMolar(){ return state.concUM/1e6; }
+  const Rent=()=>ph.fresnel ? R_ENTRY : 0;
+
+  // ---- sensores (canal de 680 nm): lo que leería cada uno, en unidades arbitrarias (a.u.) ----
+  const SENSOR_D=50;    // mm: cara de la cubeta → chip (montaje de 5 cm)
+  const LEAK0=60.4;     // a.u.: escala de la fuga del LED al canal de 680 nm; fijada para que con todo encendido y sin clorofila lea 53.4 (blanco medido a 180°)
+  const K_SENSOR=2.098; // a.u. por unidad de fluorescencia simulada; una sola constante, fijada para que 90° lea ≈130 a.u. con los valores por defecto
+  const g90=new Float32Array(N), g180=new Float32Array(N); // peso de recolección de cada celda para cada sensor
 
   // LED puntual sin lente a ledMM de la cara de entrada (celdas de 1 mm). geoP: irradiancia del LED en cada celda
   // (cos/r², el cono se abre); gr: su caída de una columna a la siguiente (pérdida geométrica, no absorción).
-  const geoP=new Float32Array(N), gr=new Float32Array(N);
-  function updateGeometry(){
+  // geoBase es lo mismo con todo encendido: fija el 100 % y la fuga de referencia aunque se apaguen fenómenos.
+  const geoP=new Float32Array(N), gr=new Float32Array(N), geoBase=new Float32Array(N);
+  function fillGeo(P, G, spread, win){
     const e=state.ledMM; let max=0;
     for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
       const i=z*PLANE+r*COLS+c, x=e+c+0.5, y=r+0.5-ROWS/2, hz=z+0.5-LAYERS/2;
-      geoP[i]=x/Math.pow(x*x+y*y+hz*hz,1.5); max=Math.max(max,geoP[i]);
+      P[i]= spread ? x/Math.pow(x*x+y*y+hz*hz,1.5) : 1; max=Math.max(max,P[i]);
     }
     // la luz entra recta (LED lejano, rayos casi paralelos) por una ventana circular centrada en la cara de entrada;
     // hole(du,dv) = fracción de la celda (du,dv: mm desde el centro de la cara) dentro del círculo
     const R=state.winMM/2;
-    const hole=(du,dv)=>{ let n=0; for(let a=0;a<5;a++) for(let b=0;b<5;b++) n+=Math.hypot(du-0.4+a*0.2, dv-0.4+b*0.2)<=R; return n/25; };
+    const hole=(du,dv)=>{ if(!win) return 1; let n=0; for(let a=0;a<5;a++) for(let b=0;b<5;b++) n+=Math.hypot(du-0.4+a*0.2, dv-0.4+b*0.2)<=R; return n/25; };
     for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++)
-      geoP[z*PLANE+r*COLS+c]*=hole(r+0.5-ROWS/2, z+0.5-LAYERS/2)/max;
-    for(let i=0;i<N;i++) gr[i]= i%COLS ? (geoP[i-1]>0 ? geoP[i]/geoP[i-1] : 0) : 1;
+      P[z*PLANE+r*COLS+c]*=hole(r+0.5-ROWS/2, z+0.5-LAYERS/2)/max;
+    if(G) for(let i=0;i<N;i++) G[i]= i%COLS ? (P[i-1]>0 ? P[i]/P[i-1] : 0) : 1;
+  }
+  // cada celda ve el chip a través de la ventana de la cara de salida: el rayo celda→chip cruza la cara
+  // reducido por f = D/(D+d) (d = distancia de la celda a la cara), y llega con peso f² (1/r²)
+  function buildSensorGeometry(){
+    const Rw=ph.window ? state.winMM/2 : Infinity;
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      const i=z*PLANE+r*COLS+c, x=c+0.5, y=r+0.5-ROWS/2, h=z+0.5-LAYERS/2;
+      const f90=SENSOR_D/(SENSOR_D+(9.5-r)), f180=SENSOR_D/(SENSOR_D+(9.5-c)); // la cara del 90° está tras la última fila, la del 180° tras la última columna
+      g90[i]= !ph.collect ? 1 : Math.hypot((x-COLS/2)*f90, h*f90)<=Rw ? f90*f90 : 0;
+      g180[i]= !ph.collect ? 1 : Math.hypot(y*f180, h*f180)<=Rw ? f180*f180 : 0;
+    }
+  }
+  function updateGeometry(){
+    fillGeo(geoP, gr, ph.spread, ph.window);
+    fillGeo(geoBase, null, true, true);
+    buildSensorGeometry();
     console.assert(geoP.reduce((a,b)=>Math.max(a,b),0)<=1+1e-6 && gr.every(Number.isFinite), "geoP normalizado (≤1) y gr finito");
   }
   updateGeometry();
@@ -223,7 +306,7 @@
   function stepChannel(cur, mu, sourceWeight, shift, atten, kappa){
     for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++){
       const off=z*PLANE+r*COLS;
-      const inflow = (state.on ? geoP[off]*sourceWeight*(1-R_ENTRY) : 0);
+      const inflow = (state.on ? geoP[off]*sourceWeight*(1-Rent()) : 0);
       let pre = (1-shift)*cur[off] + shift*inflow;
       tmpA[off] = pre*atten; absorbed[off] += pre*(1-atten);
       for(let c=1;c<COLS;c++){
@@ -243,9 +326,10 @@
   // shortcut: rendimiento cuántico, forma de banda, autoextinción y pérdidas por las caras son
   // aproximados, no un espectro de excitación/emisión digitalizado; sirven para la demostración visual.
   const QY0=0.35, CQ=1000, GAIN=3, TAU=0.15; // CQ (µM): la autoextinción de clorofila en solución aparece hacia el rango mM; a µM es casi nula
-  const qyEff=()=>QY0/(1+state.concUM/CQ);
+  const qyBase=()=>QY0/(1+state.concUM/CQ);  // referencia del 100 %: no cambia al apagar fenómenos
+  const qyEff=()=>ph.qy ? qyBase() : 1;
   function stepFluor(dt){
-    const q=qyEff(), decay=Math.exp(-dt/TAU), kappa=0.03; // kappa bajo: en 10x10 celdas uno alto diluye la señal por toda la cubeta
+    const q=qyEff(), decay=Math.exp(-dt/TAU), kappa=ph.emspread ? 0.03 : 0; // kappa bajo: en 10x10 celdas uno alto diluye la señal por toda la cubeta
     for(let i=0;i<N;i++) fluorA[i] = fluor[i]*decay + absorbed[i]*q*GAIN;
     for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
       const i=z*PLANE+r*COLS+c, a=fluorA[i];
@@ -264,7 +348,7 @@
 
   function stepPhysics(dt){
     simAccum=Math.min(simAccum + dt*state.speedMult, PHYS_DT*200);
-    const c=concMolar();
+    const c=ph.absorb ? concMolar() : 0;
     let muR,muG,muB,wR,wG,wB,kR,kG,kB;
     if(state.white){
       muR=epsilon(650)*c*Math.LN10; muG=epsilon(550)*c*Math.LN10; muB=epsilon(450)*c*Math.LN10;
@@ -356,7 +440,7 @@
       const i=z*PLANE+r*COLS+c, [sx,sy,k]=project(c+0.5-COLS/2, z+0.5-LAYERS/2, r+0.5-ROWS/2, w, h), s=k*0.95;
       if(mode==='beam'){
         if(c>=litCols) continue; // frente digital: cada columna alcanzada se ve de una vez en su valor de Beer-Lambert
-        const base=geoP[i]*(1-R_ENTRY), depthCm=(c+0.5)*cmPerCol;
+        const base=geoP[i]*(1-Rent()), depthCm=(c+0.5)*cmPerCol;
         const tR=base*state.wR*Math.exp(-state.muR*depthCm), tG=base*state.wG*Math.exp(-state.muG*depthCm), tB=base*state.wB*Math.exp(-state.muB*depthCm);
         const m=Math.max(tR,tG,tB);
         if(m>0.0008){ gl.fillStyle=`rgba(${tR/m*255|0},${tG/m*255|0},${tB/m*255|0},${Math.pow(Math.min(1,m),0.35)*0.12})`; gl.fillRect(sx-s/2,sy-s/2,s,s); }
@@ -379,7 +463,7 @@
     // ventanas circulares: entrada (cara del LED), salida a 180° y salida a 90° (recortadas por el ancho de la cara)
     const Rw=state.winMM/2;
     ctx.setLineDash([4,3]);
-    for(const [face,color] of [[(u,v)=>[-5,v,u],'--accent'], [(u,v)=>[5,v,u],'--s180'], [(u,v)=>[u,v,5],'--s90']]){
+    for(const [face,color] of (ph.window ? [[(u,v)=>[-5,v,u],'--accent'], [(u,v)=>[5,v,u],'--s180'], [(u,v)=>[u,v,5],'--s90']] : [])){
       ctx.strokeStyle=cssVar(color); ctx.beginPath();
       for(let t=0;t<=48;t++){
         const a=t/48*2*Math.PI, [sx,sy]=project(...face(Math.max(-5,Math.min(5,Rw*Math.cos(a))), Rw*Math.sin(a)),w,h);
@@ -422,9 +506,9 @@
   // 100% = fluorescencia estable si toda la luz que entra por la ventana se absorbiera:
   // (luz que entra por paso) · rendimiento · ganancia / (1 − decaimiento por paso)
   function maxFluorTotal(){
-    let inflow=0; for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) inflow+=geoP[z*PLANE+r*COLS];
+    let inflow=0; for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) inflow+=geoBase[z*PLANE+r*COLS];
     inflow*=COLS*PHYS_DT*(state.wR+state.wG+state.wB)*(1-R_ENTRY);
-    return inflow*qyEff()*GAIN/(1-Math.exp(-PHYS_DT/TAU));
+    return inflow*qyBase()*GAIN/(1-Math.exp(-PHYS_DT/TAU));
   }
   function renderFluor(){
     const w=fluorCanvas.width, h=fluorCanvas.height, cw=w/COLS, ch=h/ROWS;
@@ -460,6 +544,35 @@
     document.getElementById('coltotal').textContent=pct(totalCols);
   }
 
+  // ---- lectura de los sensores ----
+  const sensEl={}; for(const id of ['s90','s90f','s180','s180f','s180l','sratio']) sensEl[id]=document.getElementById(id);
+  const att90=new Float32Array(ROWS), att180=new Float32Array(COLS);
+  function renderSensors(){
+    // reabsorción del rojo en el camino de la celda a la cara de salida (absorbancia de 680 nm, decádica → por mm)
+    const a=ph.reabs ? Math.LN10*epsilon(680)*concMolar()/10 : 0;
+    for(let k=0;k<ROWS;k++) att90[k]=Math.exp(-a*(9.5-k));
+    for(let k=0;k<COLS;k++) att180[k]=Math.exp(-a*(9.5-k));
+    let s90=0, s180=0;
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      const i=z*PLANE+r*COLS+c, f=fluor[i];
+      s90+=f*g90[i]*att90[r]; s180+=f*g180[i]*att180[c];
+    }
+    // fuga: luz del LED que sale por la última columna, relativa a la que saldría sin clorofila y con todo encendido
+    let exit=0, ref=0;
+    for(let z=0;z<LAYERS;z++) for(let r=0;r<ROWS;r++){ const i=z*PLANE+r*COLS+COLS-1; exit+=curR[i]+curG[i]+curB[i]; ref+=geoBase[i]; }
+    ref*=(1-R_ENTRY)*(state.wR+state.wG+state.wB);
+    const f90=K_SENSOR*s90, f180=K_SENSOR*s180, leak=(ph.leak && ref>0) ? LEAK0*exit/ref : 0;
+    sensEl.s90.textContent=f90.toFixed(1); sensEl.s90f.textContent=f90.toFixed(1);
+    sensEl.s180.textContent=(f180+leak).toFixed(1); sensEl.s180f.textContent=f180.toFixed(1); sensEl.s180l.textContent=leak.toFixed(1);
+    sensEl.sratio.textContent= f90>0.05 ? ((f180+leak)/f90).toFixed(2) : '—';
+  }
+
+  // ---- interruptores de fenómenos ----
+  const phBoxes=document.querySelectorAll('[data-ph]');
+  function applyPh(){ for(const b of phBoxes) ph[b.dataset.ph]=b.checked; updateGeometry(); updateReadout(); }
+  phBoxes.forEach(b=>b.addEventListener('change', applyPh));
+  document.getElementById('phreset').addEventListener('click', ()=>{ phBoxes.forEach(b=>{ b.checked=true; }); applyPh(); });
+
   // ---- controles ----
   const switchBtn=document.getElementById('switch');
   const switchLabel=document.getElementById('switchlabel');
@@ -470,7 +583,7 @@
   });
 
   function updateReadout(){
-    const A=epsilon(state.lambda)*concMolar();
+    const A=ph.absorb ? epsilon(state.lambda)*concMolar() : 0;
     const T=Math.pow(10,-A)*100;
     document.getElementById('aval').textContent=A.toFixed(3);
     document.getElementById('tval').textContent=(T>=0.01? T.toFixed(2) : '<0.01')+' %';
@@ -534,6 +647,7 @@
     renderScene(fieldCanvas,fctx,'beam');
     renderScene(fluor3dCanvas,f3ctx,'fluor');
     renderFluor();
+    renderSensors();
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);

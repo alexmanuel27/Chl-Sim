@@ -15,6 +15,13 @@ Everything is in `index.html` (plain JavaScript, no dependencies): open it in a 
   over height), each with an I min / I max colour scale. The map shows the subtotal of every row and
   column and the total of all rows and of all columns, all as % of the maximum (100 % = all light
   entering the window is absorbed and re-emitted).
+- A *Phenomena* box with ten switches (absorption, Fresnel reflection, LED spreading, circular window,
+  Rayleigh scattering, quantum yield, emission spreading, collection geometry, re-absorption of 680 nm,
+  LED leak into 180°): untick one to see how the values change. The 100 % of the map is always the
+  all-on reference.
+- What the 90° and 180° sensors would read (680 nm channel, a.u.), split into fluorescence and LED leak.
+  One gain constant makes the 90° sensor read 130.5 a.u. at the defaults (3 µg/mL, 430 nm); the leak scale
+  makes the 180° blank read 53.4 a.u. without chlorophyll.
 
 The propagation speed slider only changes how fast the animation plays: the physics always runs in
 identical fixed steps. Fluorescence units are relative, not calibrated to a sensor.
@@ -26,7 +33,8 @@ node tests/check.js
 ```
 
 Needs Playwright with Chromium. It fails if the page logs errors, if the row and column totals differ,
-or if changing the propagation speed changes the results.
+if changing the propagation speed changes the results, or if the sensor readings and the phenomena
+switches misbehave.
 
 ## Analysis of the November 90° / 180° data
 
